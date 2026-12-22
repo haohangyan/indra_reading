@@ -105,7 +105,7 @@ class ReadingSubmitter(Submitter):
                 yield job_start_ix, job_end_ix
 
     def submit_reading(self, input_fname, start_ix, end_ix, ids_per_job,
-                       num_tries=1, stagger=0):
+                       num_tries=None, stagger=0):
         """Submit a batch of reading jobs.
 
         This is now just a thin wrapper around `submit_jobs`.
@@ -121,8 +121,9 @@ class ReadingSubmitter(Submitter):
             (optional) The line index of the last item in the list to be read.
         ids_per_job : int
             The number of ids to be given to each job.
-        num_tries : int
-            The number of times a job may be attempted.
+        num_tries : int or None
+            The number of times a job may be attempted. If None, leave the
+            retry strategy unset so the AWS Batch job definition is used.
         stagger : float
             The number of seconds to wait between job submissions.
 
@@ -149,4 +150,3 @@ class ReadingSubmitter(Submitter):
 
     def _get_extensions(self):
         return []
-

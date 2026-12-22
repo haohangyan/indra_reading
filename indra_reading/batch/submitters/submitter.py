@@ -142,13 +142,14 @@ class Submitter:
         for monitor in self.monitors.values():
             monitor.set_submitting(status)
 
-    def submit_jobs(self, *args, num_tries=1, stagger=0):
+    def submit_jobs(self, *args, num_tries=None, stagger=0):
         """Submit all the jobs to batch.
 
         Parameters
         ----------
-        num_tries : int
-            The number of times a job may be attempted.
+        num_tries : int or None
+            The number of times a job may be attempted. If None, leave the
+            retry strategy unset so the AWS Batch job definition is used.
         stagger : float
             The number of seconds to wait between job submissions.
 
@@ -202,7 +203,7 @@ class Submitter:
                     logger.info('Command list: %s' % str(command_list))
 
                     # Update the environment variables.
-                    updated_environment_vars = environment_vars
+                    updated_environment_vars = list(environment_vars)
                     updated_environment_vars.append({
                         'name': 'JOB_GROUP_ID',
                         'value': str(ix1)
@@ -216,6 +217,8 @@ class Submitter:
                     if self.job_timeout_override is not None:
                         kwargs['timeout'] = \
                             {'attemptDurationSeconds': self.job_timeout_override}
+                    if num_tries is not None:
+                        kwargs['retryStrategy'] = {'attempts': num_tries}
                     job_info = batch_client.submit_job(
                         jobName=job_name,
                         jobQueue=job_queue,
@@ -223,7 +226,6 @@ class Submitter:
                         containerOverrides={
                             'environment': updated_environment_vars,
                             'command': command_list},
-                        retryStrategy={'attempts': num_tries},
                         **kwargs
                     )
 
