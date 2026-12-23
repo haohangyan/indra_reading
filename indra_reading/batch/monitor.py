@@ -46,6 +46,7 @@ class BatchMonitor(object):
         # Prime some recording containers.
         self.job_list = job_list
         self.job_log_dict = {}
+        self.job_log_starts = {}
 
         # Don't start watching jobs added after this command was initialized.
         self.observed_job_def_dict = {}
@@ -273,13 +274,16 @@ class BatchMonitor(object):
                 # Get the job id.
                 jid = job_def['jobId']
                 now = datetime.utcnow()
-                if jid not in self.job_log_dict.keys():
-                    # If the job is new...
+                started_at = job_def.get('startedAt')
+                if (jid not in self.job_log_dict or
+                        self.job_log_starts[jid] != started_at):
+                    # A Batch retry keeps its job ID but gets a new log stream.
                     logger.info("Adding job %s to the log job_log at %s."
                                 % (jid, now))
                     # Instantiate a new job_log.
                     job_log = JobLog(job_def)
                     self.job_log_dict[jid] = job_log
+                    self.job_log_starts[jid] = started_at
                 else:
                     job_log = self.job_log_dict[jid]
 
@@ -291,11 +295,11 @@ class BatchMonitor(object):
                     # If the job log hasn't changed, announce as such, and
                     # check to see if it has been the same for longer than
                     # stall time.
-                    check_dt = now - job_log.latest_timestamp
+                    idle_seconds = (now - job_log.latest_timestamp).total_seconds()
                     logger.warning(('Job \'%s\' has not produced output for '
                                     '%d seconds.')
-                                   % (job_def['jobName'], check_dt.seconds))
-                    if idle_log_timeout and check_dt.seconds > idle_log_timeout:
+                                   % (job_def['jobName'], idle_seconds))
+                    if idle_log_timeout and idle_seconds > idle_log_timeout:
                         logger.warning("Job \'%s\' has stalled."
                                        % job_def['jobName'])
                         stalled_jobs.add(jid)

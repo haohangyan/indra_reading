@@ -1,6 +1,8 @@
 from unittest.mock import MagicMock, patch
+from datetime import datetime, timedelta
 
 from indra_reading.batch.submitters.submitter import Submitter
+from indra_reading.batch.monitor import BatchMonitor
 
 
 class DummySubmitter(Submitter):
@@ -65,3 +67,23 @@ def test_explicit_retry_strategy_can_still_be_overridden():
 
     for call in batch_client.submit_job.call_args_list:
         assert call.kwargs['retryStrategy'] == {'attempts': 4}
+
+
+def test_monitor_switches_logs_when_batch_retries():
+    old_log = MagicMock()
+    old_log.__len__.return_value = 1
+    old_log.latest_timestamp = datetime.utcnow()
+    new_log = MagicMock()
+    new_log.__len__.return_value = 0
+    with patch('indra_reading.batch.monitor.boto3.client'), \
+            patch('indra_reading.batch.monitor.JobLog',
+                  side_effect=[old_log, new_log]) as make_log:
+        monitor = BatchMonitor('test-queue')
+        job = {'jobId': 'test-job', 'jobName': 'test-job', 'startedAt': 1}
+        assert monitor.check_logs([job], 3600) == set()
+
+        old_log.latest_timestamp -= timedelta(hours=2)
+        job['startedAt'] = 2
+        assert monitor.check_logs([job], 3600) == set()
+        assert make_log.call_count == 2
+        assert monitor.job_log_dict['test-job'] is new_log
